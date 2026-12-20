@@ -1,0 +1,26 @@
+server {
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+
+    include  enable/gzip.conf;
+
+    auth_basic ${NGINX_BASIC_AUTH_REALM};
+    auth_basic_user_file ${NGINX_BASIC_AUTH_FILE};
+
+    location / {
+        proxy_pass ${NGINX_PROXY_PASS_URL};
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate "${NGINX_PROXY_CA_FILE}";
+        proxy_ssl_server_name on;
+        proxy_ssl_name "${NGINX_PROXY_TLS_NAME}";
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+}

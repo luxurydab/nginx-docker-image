@@ -1,0 +1,101 @@
+#!/bin/sh
+
+case "${2:-}" in
+    -v|-V|-t|-T|-h|-\?) return 0 ;;
+esac
+
+fail_config() {
+    echo "nginx configuration: $*" >&2
+    exit 1
+}
+
+export NGINX_PORT="${NGINX_PORT:-80}"
+export NGINX_SERVER_NAME="${NGINX_SERVER_NAME:-localhost}"
+export NGINX_ROOT="${NGINX_ROOT:-/usr/share/nginx/html}"
+auth_file_requested="${NGINX_BASIC_AUTH_FILE+x}"
+export NGINX_BASIC_AUTH_FILE="${NGINX_BASIC_AUTH_FILE:-/etc/nginx/.htpasswd-users}"
+export PHP_PORT="${PHP_PORT:-9000}"
+export NGINX_CORS_ORIGIN="${NGINX_CORS_ORIGIN:-}"
+case "$NGINX_CORS_ORIGIN" in
+    ''|'*') ;;
+    *'
+'*) fail_config "NGINX_CORS_ORIGIN must be one HTTP(S) origin or *" ;;
+    *) printf '%s\n' "$NGINX_CORS_ORIGIN" | grep -Eq '^https?://([a-zA-Z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]+)?$' ||
+        fail_config "NGINX_CORS_ORIGIN must be one HTTP(S) origin without a path" ;;
+esac
+export NGINX_PROXY_CA_FILE="${NGINX_PROXY_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+export NGINX_PROXY_TLS_NAME="${NGINX_PROXY_TLS_NAME:-\$proxy_host}"
+
+template="${NGINX_PREDEFINED_TEMPLATE:-}"
+template_dir="${NGINX_ENVSUBST_TEMPLATE_DIR:-/etc/nginx/templates}"
+if [ -n "$template" ]; then
+    case "$template" in */*|.|..) fail_config "template must be a filename: $template" ;; esac
+    suffix="${NGINX_ENVSUBST_TEMPLATE_SUFFIX:-.template}"
+    case "$template" in *"$suffix") ;; *) fail_config "template $template does not match NGINX_ENVSUBST_TEMPLATE_SUFFIX ($suffix)" ;; esac
+    output_dir="${NGINX_ENVSUBST_OUTPUT_DIR:-/etc/nginx/conf.d}"
+    [ -d "$output_dir" ] && [ -w "$output_dir" ] || fail_config "template output directory is not writable: $output_dir"
+    builtin="/etc/nginx/predefined_templates/$template"
+    if [ -f "$builtin" ]; then
+        case "$template" in
+            php.conf.template|php_cors.conf.template|laravel.conf.template|laravel_cors.conf.template|symfony.conf.template|symfony_cors.conf.template|yii.conf.template|yii_cors.conf.template|ssl_php.conf.template|ssl_php_cors.conf.template|ssl_laravel.conf.template|ssl_laravel_cors.conf.template|ssl_symfony.conf.template|ssl_symfony_cors.conf.template|ssl_yii.conf.template|ssl_yii_cors.conf.template)
+                [ -n "${PHP_HOST:-}" ] || fail_config "$template requires PHP_HOST" ;;
+        esac
+        case "$template" in
+            proxy.conf.template|ssl_proxy.conf.template) [ -n "${NGINX_PROXY_PASS_URL:-}" ] || fail_config "$template requires NGINX_PROXY_PASS_URL" ;;
+            redirect.conf.template)
+                [ -n "${NGINX_REDIRECT_DOMAIN:-}" ] && [ -n "${NGINX_REDIRECT_CODE:-}" ] || fail_config "$template requires NGINX_REDIRECT_DOMAIN and NGINX_REDIRECT_CODE" ;;
+        esac
+        case "$template" in
+            ssl_static.conf.template|ssl_spa.conf.template|ssl_proxy.conf.template|ssl_php.conf.template|ssl_php_cors.conf.template|ssl_laravel.conf.template|ssl_laravel_cors.conf.template|ssl_symfony.conf.template|ssl_symfony_cors.conf.template|ssl_yii.conf.template|ssl_yii_cors.conf.template)
+                [ -n "${PATH_TO_SSL_CERTIFICATE_FILE:-}" ] && [ -r "$PATH_TO_SSL_CERTIFICATE_FILE" ] || fail_config "$template requires a readable PATH_TO_SSL_CERTIFICATE_FILE"
+                [ -n "${PATH_TO_SSL_CERTIFICATE_KEY_FILE:-}" ] && [ -r "$PATH_TO_SSL_CERTIFICATE_KEY_FILE" ] || fail_config "$template requires a readable PATH_TO_SSL_CERTIFICATE_KEY_FILE"
+                ssl_port="${NGINX_SSL_PORT:-443}"
+                case "$ssl_port" in
+                    *' ssl http2') ssl_port="${ssl_port% ssl http2}" ;;
+                    *' ssl') ssl_port="${ssl_port% ssl}" ;;
+                esac
+                case "$ssl_port" in ''|*[!0-9]*) fail_config "NGINX_SSL_PORT must be a numeric port, optionally followed by 'ssl http2'" ;; esac
+                [ "$ssl_port" -gt 0 ] && [ "$ssl_port" -le 65535 ] || fail_config "NGINX_SSL_PORT is outside 1-65535"
+                export NGINX_SSL_PORT="$ssl_port"
+                if [ "$ssl_port" = 443 ]; then
+                    export NGINX_HTTPS_AUTHORITY="${NGINX_HTTPS_AUTHORITY:-$NGINX_SERVER_NAME}"
+                else
+                    export NGINX_HTTPS_AUTHORITY="${NGINX_HTTPS_AUTHORITY:-$NGINX_SERVER_NAME:$ssl_port}"
+                fi
+                export NGINX_SSL_DHPARAM_DIRECTIVE=""
+                if [ -n "${PATH_TO_SSL_DHPARAM_FILE:-}" ]; then
+                    [ -r "$PATH_TO_SSL_DHPARAM_FILE" ] || fail_config "PATH_TO_SSL_DHPARAM_FILE is not readable"
+                    export NGINX_SSL_DHPARAM_DIRECTIVE="ssl_dhparam $PATH_TO_SSL_DHPARAM_FILE;"
+                fi ;;
+        esac
+        mkdir -p "$template_dir"
+        if [ -e "$template_dir/$template" ]; then
+            cmp -s "$builtin" "$template_dir/$template" || fail_config "refusing to overwrite $template_dir/$template"
+        else
+            cp "$builtin" "$template_dir/$template"
+        fi
+    elif [ ! -f "$template_dir/$template" ]; then
+        fail_config "template not found: $template"
+    fi
+fi
+
+if [ -n "${NGINX_BASIC_AUTH_USER:-}" ] || [ -n "${NGINX_BASIC_AUTH_PASSWORD:-}" ]; then
+    [ -n "${NGINX_BASIC_AUTH_USER:-}" ] && [ -n "${NGINX_BASIC_AUTH_PASSWORD:-}" ] || fail_config "both NGINX_BASIC_AUTH_USER and NGINX_BASIC_AUTH_PASSWORD are required"
+    printf '%s\n' "$NGINX_BASIC_AUTH_PASSWORD" | htpasswd -ci "$NGINX_BASIC_AUTH_FILE" "$NGINX_BASIC_AUTH_USER" || fail_config "could not generate basic-auth file"
+    auth_file_requested=x
+fi
+
+case "${NGINX_BASIC_AUTH_REQUIRED:-0}" in
+    1) auth_file_requested=x ;;
+    0) ;;
+    *) fail_config "NGINX_BASIC_AUTH_REQUIRED must be 0 or 1" ;;
+esac
+export NGINX_BASIC_AUTH_REALM=off
+if [ "$auth_file_requested" = x ] || [ -e "$NGINX_BASIC_AUTH_FILE" ]; then
+    [ -f "$NGINX_BASIC_AUTH_FILE" ] && [ -r "$NGINX_BASIC_AUTH_FILE" ] || fail_config "expected a readable basic-auth password file: $NGINX_BASIC_AUTH_FILE"
+    case "$template" in
+        default.conf.template|redirect.conf.template|static.conf.template|ssl_static.conf.template)
+            fail_config "$template does not implement basic authentication" ;;
+    esac
+    export NGINX_BASIC_AUTH_REALM=Restricted
+fi

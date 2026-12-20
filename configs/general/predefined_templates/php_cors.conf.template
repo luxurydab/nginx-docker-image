@@ -1,0 +1,29 @@
+include enable/cors_maps.conf;
+
+upstream php-upstream {
+    server ${PHP_HOST}:${PHP_PORT};
+}
+
+server {
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+    root ${NGINX_ROOT};
+
+    include  enable/gzip.conf;
+    add_header_inherit merge;
+    set $configured_cors_origin "${NGINX_CORS_ORIGIN}";
+    include  enable/cors.conf;
+
+    auth_basic ${NGINX_BASIC_AUTH_REALM};
+    auth_basic_user_file ${NGINX_BASIC_AUTH_FILE};
+
+    location / {
+        index  index.php index.html;
+    }
+
+    location ~ ^.+\.php(?:/.*)?$ {
+        fastcgi_pass php-upstream;
+        include  enable/php.conf;
+        include  enable/fastcgi_cors.conf;
+    }
+}

@@ -1,0 +1,18 @@
+include enable/cors_maps.conf;
+
+server
+{
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+    root ${NGINX_ROOT};
+
+    include  enable/gzip.conf;
+    include  enable/static_files_cache.conf;
+    add_header_inherit merge;
+    set $configured_cors_origin "${NGINX_CORS_ORIGIN}";
+    include  enable/cors.conf;
+
+    location / {
+         autoindex off;
+    }
+}

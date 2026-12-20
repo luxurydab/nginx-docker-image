@@ -1,0 +1,60 @@
+upstream php-upstream {
+    server ${PHP_HOST}:${PHP_PORT};
+}
+
+server
+{
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+    return      301 https://${NGINX_HTTPS_AUTHORITY}$request_uri;
+}
+
+server
+{
+    listen ${NGINX_SSL_PORT} ssl;
+    http2 on;
+    server_name ${NGINX_SERVER_NAME};
+    root ${NGINX_ROOT};
+
+    add_header_inherit merge;
+    include enable/ssl.conf;
+    ssl_certificate ${PATH_TO_SSL_CERTIFICATE_FILE};
+    ssl_certificate_key ${PATH_TO_SSL_CERTIFICATE_KEY_FILE};
+    ${NGINX_SSL_DHPARAM_DIRECTIVE}
+
+    set $yii_bootstrap "index.php";
+
+    include  enable/gzip.conf;
+
+    auth_basic ${NGINX_BASIC_AUTH_REALM};
+    auth_basic_user_file ${NGINX_BASIC_AUTH_FILE};
+
+	location / {
+		index  index.html $yii_bootstrap;
+		try_files $uri $uri/ /$yii_bootstrap?$args;
+	}
+
+    location ~ ^/(protected|framework|themes/\w+/views) {
+		deny  all;
+		access_log off;
+        log_not_found off;
+	}
+
+	# prevent nginx from serving dotfiles (.htaccess, .svn, .git, etc.)
+	location ~ /\. {
+		deny all;
+		access_log off;
+		log_not_found off;
+	}
+
+	#avoid processing of calls to unexisting static files by yii
+	location ~ \.(js|css|png|jpg|gif|swf|ico|pdf|mov|fla|zip|rar)$ {
+		try_files $uri =404;
+	}
+
+    location ~ \.php$ {
+        fastcgi_pass php-upstream;
+        include  enable/php.conf;
+    }
+
+}

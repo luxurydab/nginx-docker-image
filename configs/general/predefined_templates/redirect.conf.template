@@ -1,0 +1,7 @@
+server
+{
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+
+    return  ${NGINX_REDIRECT_CODE} $scheme://${NGINX_REDIRECT_DOMAIN}$request_uri;
+}
