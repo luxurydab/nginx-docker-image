@@ -35,8 +35,8 @@ see the [image documentation](README-DOCKERHUB.md).
 | `X.Y`, `X.Y.Z` | Corresponding NGINX version |
 
 Images support `linux/amd64` and `linux/arm64`. Version tags can be refreshed
-when the image configuration or packages are rebuilt. Both channels are rebuilt
-daily.
+when the image configuration or packages are rebuilt. Both channels are checked
+hourly.
 
 ## Building and testing
 
@@ -62,9 +62,20 @@ docker run --rm local/nginx:stable ls /etc/nginx/modules
 
 ## CI and publishing
 
-GitHub Actions builds both channels on pushes to `main`, pull requests targeting
-`main`, manual dispatch and a daily schedule. Pull requests validate without
-publishing. The workflow tests native `linux/amd64` and `linux/arm64` images
+On pushes to `main` and hourly runs, GitHub Actions
+compares the commit SHA and each base image's multi-platform digest with the
+`org.opencontainers.image.revision` and `org.opencontainers.image.base.digest`
+annotations on the corresponding Docker Hub channel. A channel builds if either
+value differs or the tag or annotations are missing. This detects upstream
+rebuilds even when the NGINX version stays the same. Alpine package updates
+alone do not trigger a build or scan.
+
+Manual runs of **Build and publish** always bypass the change check. Select
+`All` (default) to rebuild both channels, or `stable` or `mainline` to rebuild
+only that channel. Manual runs publish only from `main`.
+
+Pull requests targeting `main` validate both channels without publishing.
+The workflow tests native `linux/amd64` and `linux/arm64` images
 before publishing their digests as multi-platform manifests. Only the stable
 channel updates `latest`.
 
@@ -92,7 +103,9 @@ and `zlib` to the latest revisions available in the base image's Alpine
 repositories. Alpine can backport fixes without changing the upstream version.
 
 Before pushing, CI scans each channel and architecture and fails on any
-vulnerability with a known fix, regardless of severity. The commands above
+vulnerability with a known fix, regardless of severity. The GitHub Actions run
+summary shows the Trivy report for each scanned channel and architecture,
+including scans that block publication. The commands above
 also show findings without a fix; monitor those for a vendor update.
 
 ## Contributing
