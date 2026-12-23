@@ -8,7 +8,9 @@ Supported architectures are `linux/amd64` and `linux/arm64`.
 `stable` follows `nginx:stable-alpine`; `mainline` follows `nginx:mainline-alpine`.
 `latest` follows the latest **stable** release. NGINX `X.Y` and `X.Y.Z`
 tags follow the actual NGINX version. All tags can be refreshed for package
-or configuration rebuilds. Both channels are rebuilt daily.
+or configuration rebuilds. Daily builds refresh BusyBox from the base image's
+Alpine repositories. Both architectures must pass a Trivy scan for fixable
+vulnerabilities before the public tags are updated.
 
 ## Getting started
 

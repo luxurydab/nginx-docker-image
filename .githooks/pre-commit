@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+if ! command -v betterleaks >/dev/null 2>&1; then
+    echo "Commit blocked: install Betterleaks v2 and make it available on PATH." >&2
+    exit 1
+fi
+
+git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+    betterleaks stdin --git-diff --redact --no-banner --validate=false --analyze=false

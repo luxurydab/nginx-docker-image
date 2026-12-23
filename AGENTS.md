@@ -30,8 +30,8 @@ update the relevant documentation and test both channels.
 ## Validation
 
 ```sh
-docker build --pull -t local/nginx:stable .
-docker build --pull --build-arg NGINX_IMAGE=nginx:mainline-alpine -t local/nginx:mainline .
+docker build --pull --no-cache -t local/nginx:stable .
+docker build --pull --no-cache --build-arg NGINX_IMAGE=nginx:mainline-alpine -t local/nginx:mainline .
 sh tests/smoke.sh local/nginx:stable
 sh tests/smoke.sh local/nginx:mainline
 ```

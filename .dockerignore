@@ -1,4 +1,5 @@
 .git
+.githooks
 .github
 docs
 tests

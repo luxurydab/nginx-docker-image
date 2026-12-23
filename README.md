@@ -43,8 +43,8 @@ daily.
 Docker, Buildx, curl and OpenSSL are required. Build and test both channels:
 
 ```sh
-docker build --pull -t local/nginx:stable .
-docker build --pull --build-arg NGINX_IMAGE=nginx:mainline-alpine -t local/nginx:mainline .
+docker build --pull --no-cache -t local/nginx:stable .
+docker build --pull --no-cache --build-arg NGINX_IMAGE=nginx:mainline-alpine -t local/nginx:mainline .
 sh tests/smoke.sh local/nginx:stable
 sh tests/smoke.sh local/nginx:mainline
 ```
@@ -78,19 +78,43 @@ the default branch, which must be `main`.
 
 ## Security scanning
 
-You can scan an image locally with [Trivy](https://trivy.dev/):
+Use [Trivy](https://trivy.dev/) to check both published images rather than a
+locally cached tag:
 
 ```sh
-trivy image luxurydab/nginx:stable
+trivy image --image-src remote --platform linux/amd64 luxurydab/nginx:latest
+trivy image --image-src remote --platform linux/arm64 luxurydab/nginx:latest
 ```
 
-The build upgrades `busybox`, `busybox-binsh`, `ssl_client` and `zlib` from
-the base image's Alpine repositories. To pick up package fixes when the base
-digest has not changed, rebuild with `--pull --no-cache` before scanning.
+CI builds without Docker's layer cache so `apk upgrade` runs even when the
+base digest is unchanged. It upgrades `busybox`, `busybox-binsh`, `ssl_client`
+and `zlib` to the latest revisions available in the base image's Alpine
+repositories. Alpine can backport fixes without changing the upstream version.
+
+Before pushing, CI scans each channel and architecture and fails on any
+vulnerability with a known fix, regardless of severity. The commands above
+also show findings without a fix; monitor those for a vendor update.
 
 ## Contributing
 
 Issues and pull requests are welcome.
+
+### Check staged changes for secrets
+
+Install the [Betterleaks CLI](https://github.com/betterleaks/betterleaks#installation)
+(v2; `brew install betterleaks` on macOS). From the repository root,
+enable the pre-commit hook once per clone:
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+If you already use custom Git hooks, call [the pre-commit hook](.githooks/pre-commit)
+from your existing hook instead of replacing your hooks path.
+Run `.githooks/pre-commit` for the same check manually after `git add`.
+It scans staged changes without contacting credential providers, redacts detected secrets, and blocks the
+commit if it finds a potential leak or cannot run the scan. Remove any
+secret from the staged changes and re-stage the fix before retrying.
 
 ## License
 
